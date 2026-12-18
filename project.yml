@@ -1,0 +1,81 @@
+name: SidePulseTuner
+options:
+  minimumXcodeGenVersion: 2.42.0
+  deploymentTarget:
+    macOS: '27.0'
+  createIntermediateGroups: true
+settings:
+  base:
+    MACOSX_DEPLOYMENT_TARGET: '27.0'
+    SWIFT_VERSION: '5.0'
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_HARDENED_RUNTIME: YES
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: '-'
+    CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+    TUNER_BUNDLE_ID: io.github.hilo-hilo.SidePulseTuner
+    MARKETING_VERSION: '1.3'
+    CURRENT_PROJECT_VERSION: '7'
+    REGISTER_WITH_LAUNCH_SERVICES: NO
+    GENERATE_INFOPLIST_FILE: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+targets:
+  SidePulseTuner:
+    type: application
+    platform: macOS
+    sources: [App, Core, Shared]
+    settings:
+      base:
+        PRODUCT_NAME: SidePulse Tuner
+        PRODUCT_BUNDLE_IDENTIFIER: $(TUNER_BUNDLE_ID)
+        INFOPLIST_KEY_CFBundleDisplayName: SidePulse Tuner
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: Independent companion for SidePulse Pro
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_APP_SANDBOX: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) TUNER_APP
+    dependencies:
+      - target: PulseControls
+        embed: true
+  PulseControls:
+    type: app-extension
+    platform: macOS
+    sources: [Controls, Shared]
+    info:
+      path: Controls/Info.plist
+      properties:
+        CFBundleDisplayName: SidePulse Tuner
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TUNER_BUNDLE_ID).Controls
+        ENABLE_APP_SANDBOX: YES
+        CODE_SIGN_ENTITLEMENTS: Controls/Controls.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  PulseTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Core, Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(TUNER_BUNDLE_ID).Tests
+        ENABLE_HARDENED_RUNTIME: NO
+schemes:
+  SidePulseCoreTests:
+    build:
+      targets:
+        PulseTests: [test]
+    test:
+      targets: [PulseTests]
+  SidePulseTuner:
+    build:
+      targets:
+        SidePulseTuner: all
+        PulseTests: [test]
+    test:
+      targets: [PulseTests]

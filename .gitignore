@@ -1,0 +1,32 @@
+# Xcode and local build output
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.app/
+*.appex/
+*.dSYM/
+*.ipa
+*.pkg
+*.zip
+*.dmg
+*.log
+__pycache__/
+
+# Signing and machine-local configuration
+*.p12
+*.p8
+*.key
+*.pem
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+*.local.xcconfig
+settings.json
+Before Tuning.json
+Calibration.json
+*.jsonl
