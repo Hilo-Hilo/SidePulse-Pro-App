@@ -22,6 +22,8 @@ __pycache__/
 *.key
 *.pem
 *.cer
+*.certSigningRequest
+*.csr
 *.mobileprovision
 *.provisionprofile
 .env

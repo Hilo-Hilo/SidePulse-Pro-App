@@ -28,24 +28,24 @@ Use **macOS 26 or later** and one eight-light SidePulse Pro. Follow the [officia
 
 ### Download the universal app
 
-[**Download SidePulse Tuner 1.0 for Mac**](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/download/v1.0/SidePulse-Tuner-1.0-universal.dmg) · [Release notes and checksum](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/tag/v1.0)
+[**Download SidePulse Tuner 1.0.1 for Mac**](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/download/v1.0.1/SidePulse-Tuner-1.0.1-universal.dmg) · [Release notes and checksum](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/tag/v1.0.1)
 
-One disk image contains Apple silicon and Intel code. We tested the app on Apple silicon and ran the Intel build under Rosetta. We have not tested a physical Intel Mac. Your Mac must support the official SidePulse software and the Pro card.
+The app and disk image are **Developer ID signed and notarized by Apple**. One download works on Apple silicon and Intel. We tested on Apple silicon and ran the Intel tests under Rosetta. We have not tested on a physical Intel Mac.
 
 1. Quit any previous copy of SidePulse Tuner. Keep the official SidePulse software running.
-2. Open the disk image. Drag **SidePulse Tuner** to **Applications**, then eject the disk image.
+2. Open the disk image. Drag **SidePulse Tuner** to **Applications**. Replace the previous copy if prompted, then eject the disk image.
 3. Open **SidePulse Tuner** from Applications. Start with [guided calibration](docs/CALIBRATION.md).
 
-**Signing and Control Center**
+**Control Center on macOS 27 or later**
 
-The download uses an ad hoc signature. Apple has not notarized the app. macOS may block it on first launch. See [Apple’s guidance on opening apps](https://support.apple.com/en-us/102445) or [build from source](BUILD.md). Use the editor and menu bar with the download. Control Center actions require a team-signed source build on macOS 27 or later. Keep an existing team-signed build if you rely on those controls.
+The download includes the signed Control Center extension. Open **Control Center → Edit Controls** and search for **SidePulse Tuner**. Add **Open SidePulse Tuner** to try it. If a button from an older build stops responding, remove it and add it again. See [all six controls](docs/BEHAVIOR.md#quick-access).
 
 ### Build with a coding agent
 
-To enable Control Center, use Xcode 27 and an Apple Development signing identity. Give your coding agent this prompt.
+To build from source, give your coding agent this prompt. The packaged release works without Xcode or a developer account.
 
 ```text
-Clone https://github.com/Hilo-Hilo/SidePulse-Pro-App.git at tag v1.0.
+Clone https://github.com/Hilo-Hilo/SidePulse-Pro-App.git at tag v1.0.1.
 Read BUILD.md.
 Review the build scripts, check my Mac and Xcode, and run the unit tests.
 Compile SidePulse Tuner from source. Use a local Apple Development identity
@@ -78,7 +78,7 @@ Lights **1** and **5** keep the current output for each pair. The numbers in the
 | Switch to live agent activity | **Follow Agents** or **⌘1** |
 | Show battery level or switch off the lights | **⌘2** or **⌘0** |
 | Set the delay after a task ends | **Auto-off** or **⌘T** |
-| Add a quick action in a team-signed build on macOS 27 | **Control Center → Edit Controls → SidePulse Tuner** |
+| Add a quick action on macOS 27 or later | **Control Center → Edit Controls → SidePulse Tuner** |
 
 The card runs the light patterns and the auto-off countdown. Tuner adds no login service or network listener. See [how the app works](docs/BEHAVIOR.md) for session priority, local data, and timing.
 

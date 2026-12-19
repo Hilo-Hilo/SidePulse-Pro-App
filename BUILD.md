@@ -1,18 +1,18 @@
 # Build SidePulse Tuner from source
 
-The project includes a native SwiftUI and AppKit app, a WidgetKit extension and a separate test target. The checked-in Xcode project contains two shared schemes. You can build it with Xcode alone.
+The project includes a native SwiftUI and AppKit app, a WidgetKit extension and a separate test target. The checked-in Xcode project contains two shared schemes. You can build it with Xcode alone. The [signed download](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/latest) includes the Control Center extension and needs no development tools.
 
 ## Before you start
 
 - Use a Mac that can run Xcode 27. The release targets macOS 26 and later. A single app contains both arm64 and x86_64 code. The test scheme runs on the host architecture.
 - Install Xcode 27 with the macOS 27 SDK. Open Xcode once to complete installation. This project was tested with Xcode 27.3.
 - To use the lights, set up the [official SidePulse software](https://sidepulse.io/setup) and connect one [SidePulse Pro](https://sidepulse.io/pro). You can compile and run the Swift tests without the card.
-- For Control Center actions, use macOS 27 or later and an Apple Development signing identity on this Mac. The editor and menu bar can also run with local ad hoc signing.
+- For Control Center actions in your own build, use macOS 27 or later and an Apple Development signing identity on this Mac. The editor and menu bar can also run with local ad hoc signing.
 
 ## 1. Get the source and test it
 
 ```sh
-git clone --branch v1.0 https://github.com/Hilo-Hilo/SidePulse-Pro-App.git
+git clone --branch v1.0.1 https://github.com/Hilo-Hilo/SidePulse-Pro-App.git
 cd SidePulse-Pro-App
 xcodebuild -version
 xcrun --sdk macosx --show-sdk-version
@@ -92,10 +92,15 @@ ls "$BUILD_ROOT/Distribution"
 
 The script verifies the app, the extension and the embedded MIT license. It mounts the finished image read-only, checks the contents, ejects it and writes a SHA-256 file. It does not install the app, notarize it or upload anything.
 
-To check a download, save the DMG and its matching `.sha256` file in one folder. In that folder, run the following command.
+For a public release, follow the [Developer ID and notarization guide](docs/RELEASE.md).
+
+## Verify a download
+
+Save the DMG and its matching `.sha256` file in one folder. In that folder, check the file and ask Gatekeeper to verify the disk image.
 
 ```sh
-shasum -a 256 -c SidePulse-Tuner-1.0-universal.dmg.sha256
+shasum -a 256 -c SidePulse-Tuner-1.0.1-universal.dmg.sha256
+spctl --assess --type open --context context:primary-signature -vv SidePulse-Tuner-1.0.1-universal.dmg
 ```
 
-A matching checksum confirms that your file matches the release. It does not verify the developer’s identity. See [Apple’s guide to opening apps](https://support.apple.com/en-us/102445).
+Look for `OK` from the checksum check and `accepted` with `source=Notarized Developer ID` from Gatekeeper. If either check fails, stop and download a fresh copy from the release page. Keep your Mac’s security settings enabled. See [Apple’s guide to opening apps](https://support.apple.com/en-us/102445).

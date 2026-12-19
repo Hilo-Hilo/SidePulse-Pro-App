@@ -30,7 +30,7 @@ For a 30-minute delay, Done can show for 20 minutes and Idle for the remaining 1
 
 The sliders menu stays available when you close the window. You can turn it off in Settings. Use **⌘Q** to quit Tuner. The official SidePulse software continues to run.
 
-The GitHub disk image supports the editor and menu bar. To use the six Control Center actions, [build with an Apple development team](../BUILD.md) on macOS 27 or later. Add them with **Edit Controls**, then Control-click a configurable button to change its action. Add more than one **Set Agent Status** button to keep favorite choices handy.
+On macOS 27 or later, use the [signed download](https://github.com/Hilo-Hilo/SidePulse-Pro-App/releases/latest) or a [team-signed source build](../BUILD.md). Open **Control Center → Edit Controls** and search for **SidePulse Tuner**. Control-click a configurable button to change its action. Add more than one **Set Agent Status** button to keep favorite choices handy.
 
 | Control | Result |
 | --- | --- |

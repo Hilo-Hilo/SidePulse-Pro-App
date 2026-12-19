@@ -1,10 +1,24 @@
 #!/bin/bash
-# Package a public, ad hoc universal build. Do not distribute personal development signatures.
+# Keep local builds and notarized exports separate. Never package development signatures.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${BUILD_ROOT:-$HOME/Library/Developer/Xcode/DerivedData/SidePulseTuner-local}"
 src="$out/Build/Products/Release/SidePulse Tuner.app"
 dist="$out/Distribution"
+readme=docs/INSTALL.txt
+mode=local
+if [[ $# -eq 2 && "$1" == --notarized-app ]]; then
+    mode=notarized
+    src="$2"
+    readme=docs/INSTALL-signed.txt
+    if [[ ! "${SIGN_TEAM:-}" =~ ^[A-Z0-9]{10}$ ]]; then
+        echo "Set SIGN_TEAM to the expected Developer ID team." >&2
+        exit 2
+    fi
+elif [[ $# -ne 0 ]]; then
+    echo "Usage: Scripts/package.sh [--notarized-app /path/to/SidePulse\\ Tuner.app]" >&2
+    exit 2
+fi
 bundle=io.github.hilo-hilo.SidePulseTuner
 plugin=Contents/PlugIns/PulseControls.appex
 version=$(plutil -extract CFBundleShortVersionString raw "$src/Contents/Info.plist")
@@ -55,8 +69,17 @@ check_target() {
     fi
     for arch in arm64 x86_64; do
         signature=$(codesign -d --arch "$arch" -vv "$path" 2>&1)
-        if ! grep -qx "Signature=adhoc" <<<"$signature"; then
-            echo "Refusing to publish a non-ad-hoc signature on $identifier." >&2
+        if [[ "$mode" == notarized ]]; then
+            if ! grep -q '^Authority=Developer ID Application: ' <<<"$signature" ||
+                ! grep -Fxq "TeamIdentifier=$SIGN_TEAM" <<<"$signature" ||
+                ! grep -Fxq "Identifier=$identifier" <<<"$signature" ||
+                ! grep -q '^Timestamp=' <<<"$signature" ||
+                ! grep -q '^CodeDirectory .*flags=.*runtime' <<<"$signature"; then
+                echo "Invalid Developer ID signature on $identifier ($arch)." >&2
+                exit 1
+            fi
+        elif ! grep -qx "Signature=adhoc" <<<"$signature"; then
+            echo "Local images require ad hoc signatures. Use --notarized-app for a verified export." >&2
             exit 1
         fi
     done
@@ -68,9 +91,14 @@ check_app() {
     codesign --verify --all-architectures --strict --deep "$app"
     check_target "$app" "$bundle" "SidePulse Tuner"
     check_target "$app/$plugin" "$bundle.Controls" PulseControls
+    if [[ "$mode" == notarized ]]; then
+        xcrun stapler validate "$app"
+        spctl --assess --type execute --verbose=2 "$app"
+    fi
     cmp LICENSE "$app/Contents/Resources/LICENSE"
     if [[ -n "$(find "$app" \( -type l -o -name '*.provisionprofile' -o -name '*.mobileprovision' \
-        -o -name '*.p12' -o -name 'settings.json' -o -name 'Calibration.json' \) -print -quit)" ]]; then
+        -o -name '*.p12' -o -name '*.p8' -o -name '*.key' -o -name '*.certSigningRequest' \
+        -o -name 'settings.json' -o -name 'Calibration.json' \) -print -quit)" ]]; then
         echo "Unexpected files in the app bundle." >&2
         exit 1
     fi
@@ -90,7 +118,7 @@ check_app "$app"
 ln -s /Applications "$work/image/Applications"
 cp "$app/Contents/Resources/AppIcon.icns" "$work/image/.VolumeIcon.icns"
 xcrun SetFile -a C "$work/image"
-cp docs/INSTALL.txt "$work/image/Read Me.txt"
+cp "$readme" "$work/image/Read Me.txt"
 hdiutil create -quiet -fs HFS+ -format UDZO -volname "SidePulse Tuner $version" \
     -srcfolder "$work/image" "$work/$name"
 hdiutil verify -quiet "$work/$name"
@@ -98,7 +126,7 @@ hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$work/volume"
 mounted=1
 check_app "$work/volume/SidePulse Tuner.app"
 [[ "$(readlink "$work/volume/Applications")" == /Applications ]] || exit 1
-cmp docs/INSTALL.txt "$work/volume/Read Me.txt"
+cmp "$readme" "$work/volume/Read Me.txt"
 diskutil eject "$work/volume" >/dev/null
 mounted=0
 
@@ -106,4 +134,8 @@ mv "$work/$name" "$dist/$name"
 cd "$dist"
 shasum -a 256 "$name" > "$name.sha256"
 shasum -a 256 -c "$name.sha256"
-echo "Ad hoc build, without Apple notarization. Files in $dist"
+if [[ "$mode" == notarized ]]; then
+    echo "Verified notarized app in disk image. Files in $dist"
+else
+    echo "Local ad hoc build, without Apple notarization. Files in $dist"
+fi

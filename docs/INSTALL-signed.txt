@@ -1,0 +1,24 @@
+SidePulse Tuner
+An independent macOS companion for SidePulse Pro
+
+Use macOS 26 or later and one eight-light SidePulse Pro. The app
+runs on Apple silicon and Intel. Apple has notarized the app.
+
+1. Set up the official SidePulse software at https://sidepulse.io/setup.
+   Keep it running. Quit any earlier copy of SidePulse Tuner.
+2. Drag SidePulse Tuner to Applications. Replace the previous copy
+   if prompted. Eject this disk image.
+3. Open SidePulse Tuner from Applications. On first use, compare the
+   colors on the card with the guide. Save the closest matches.
+
+Click the sliders icon in the menu bar to reopen the editor.
+Press Command and comma in the app to open Settings.
+
+On macOS 27 or later, open Control Center and select Edit Controls.
+Search for SidePulse Tuner. Add Open SidePulse Tuner to try it.
+If you used a local build, remove its old controls and add them again.
+
+Source, build instructions and issue reports
+https://github.com/Hilo-Hilo/SidePulse-Pro-App
+
+The MIT license is in the app's Contents/Resources folder.
