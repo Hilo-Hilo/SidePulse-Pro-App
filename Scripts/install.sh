@@ -29,7 +29,7 @@ fi
 if [[ "$identity" == "not set" ]]; then
     echo "Ad hoc signature. Control Center actions need a team-signed build." >&2
 fi
-if [[ -e "$dest" ]]; then
+if [[ -e "$dest" || -L "$dest" ]]; then
     [[ ! -L "$dest" && "$(bundle_id "$dest")" = "$identifier" ]] || {
         echo "Another app uses the same name." >&2
         exit 1
@@ -43,20 +43,32 @@ if [[ -e "$dest" ]]; then
         exit 1
     fi
 fi
+previous=""
+if [[ -d "$dest" ]]; then
+    mkdir -p "$out/Previous"
+    previous=$(mktemp -d "$out/Previous/$(date +%Y%m%d-%H%M%S).XXXXXXXX")
+fi
 stage=$(mktemp -d "/Applications/.TunerInstall.XXXXXXXX")
-ditto --norsrc --noextattr "$src" "$stage/SidePulse Tuner.app"
-codesign --verify --strict --deep "$stage/SidePulse Tuner.app"
-if [[ -d "$dest" ]]; then mv "$dest" "$stage/previous"; fi
-if ! mv "$stage/SidePulse Tuner.app" "$dest"; then
-    if [[ -d "$stage/previous" && ! -e "$dest" ]]; then mv "$stage/previous" "$dest"; fi
+new="$stage/SidePulse Tuner.app"
+cleanup() {
+    if [[ -n "$previous" && -d "$previous/bundle" && ! -e "$dest" && ! -L "$dest" ]]; then
+        mv "$previous/bundle" "$dest" || echo "Recover the previous app from $previous/bundle" >&2
+    fi
+    if [[ -n "$previous" ]]; then rmdir "$previous" 2>/dev/null || true; fi
+    # Only this installation's verified staging folder can contain the new build.
+    if [[ -d "$new" ]]; then rm -rf -- "$new"; fi
+    rmdir "$stage" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+ditto --norsrc --noextattr "$src" "$new"
+codesign --verify --strict --deep "$new"
+if [[ -n "$previous" ]]; then mv "$dest" "$previous/bundle"; fi
+mv "$new" "$dest"
+if ! codesign --verify --strict --deep --verbose=2 "$dest"; then
+    mv "$dest" "$new"
     exit 1
 fi
-if [[ -d "$stage/previous" ]]; then
-    mkdir -p "$out/Previous"
-    mv "$stage/previous" "$out/Previous/$(date +%Y%m%d-%H%M%S)"
-fi
-rmdir "$stage"
-codesign --verify --strict --deep --verbose=2 "$dest"
 registrar="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 if [[ -x "$registrar" ]]; then
     for variant in Debug Release; do
@@ -65,5 +77,7 @@ if [[ -x "$registrar" ]]; then
     done
     "$registrar" -f "$dest"
 fi
-pluginkit -a "$dest/$extension"
+if [[ "$identity" != "not set" && "$(sw_vers -productVersion | cut -d. -f1)" -ge 27 ]]; then
+    pluginkit -a "$dest/$extension" || echo "Control Center registration failed. Use the menu bar." >&2
+fi
 open "$dest"

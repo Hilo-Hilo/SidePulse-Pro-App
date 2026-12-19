@@ -22,13 +22,24 @@ struct Dashboard: Equatable, Sendable {
     var level = 100
     var battery: Int?
     var charging = false
+    var charged = false
+    // SidePulse falls back to agent output until a battery reading is available.
+    private var agentOutput: Bool {
+        mode == .agent || (mode == .battery && battery == nil)
+    }
+
+    private var batteryFill: Int? {
+        guard mode == .battery, !quietNow, let battery else { return nil }
+        return charged ? 100 : battery
+    }
+
     var matches: ColorMatches = [:]
     var observations: ColorMatches = [:]
     var autoOff = AutoOff()
     var autoOffAt: Date?
     var inactiveDark = false
     var timed: Bool {
-        mode == .agent && manual == nil && autoOff.seconds != nil && !quietNow && agentCount == 0
+        agentOutput && manual == nil && autoOff.seconds != nil && !quietNow && agentCount == 0
             && AutoOff.inactive.contains(live)
     }
 
@@ -43,7 +54,7 @@ struct Dashboard: Equatable, Sendable {
         if current.effect == .off {
             return "Off"
         }
-        if manual == nil, mode == .agent, recipes[live]?.isExternal == true {
+        if manual == nil, agentOutput, recipes[live]?.isExternal == true {
             return "Custom"
         }
         return "LED " + current.hex
@@ -79,8 +90,8 @@ struct Dashboard: Equatable, Sendable {
         if quietNow, !quiet.allows(live) {
             return "Dark hours"
         }
-        if mode == .battery, !quietNow {
-            return battery.map { "\($0)% charged" } ?? "Battery"
+        if mode == .battery, !quietNow, let battery {
+            return "\(battery)% charged"
         }
         if mode == .external {
             return "Custom"
@@ -101,8 +112,7 @@ struct Dashboard: Equatable, Sendable {
                 .off
             )
         }
-        if mode == .battery && !quietNow {
-            let value = battery ?? 100
+        if let value = batteryFill {
             return Pattern(
                 charging ? 0x80FFC8 : value <= 20 ? 0xFF2600 : value <= 50 ? 0xFFB000 : 0x00FF66, .solid)
         }
@@ -110,12 +120,12 @@ struct Dashboard: Equatable, Sendable {
             return Pattern(0, .off)
         }
         let displayed = timed ? autoOff.light : live
-        return (recipes[displayed]?.pattern ?? displayed.original).adjusted(matches)
+        return recipes[displayed]?.displayed(using: matches) ?? displayed.original
     }
 
     var samples: [Double] {
-        if manual == nil, mode == .battery, !quietNow, connected {
-            let value = Double(battery ?? 0) / 100 * 8
+        if manual == nil, let fill = batteryFill, connected {
+            let value = Double(fill) / 100 * 8
             return (0..<8).map { min(1, max(0, value - Double($0))) }
         }
         return current.effect.sample
@@ -205,13 +215,16 @@ actor Engine {
         result.recipes = Dictionary(uniqueKeysWithValues: Signal.allCases.map { ($0, prefs.recipe($0)) })
         result.quiet = prefs.quiet
         result.quietNow = prefs.quiet.active(at: time)
-        result.battery = state.runtime?.battery?.percent.map { Int($0.rounded()) }
         result.matches = prefs.matches
         result.observations = prefs.observations
         result.autoOff = prefs.autoOff
-        if let battery = state.runtime?.battery {
+        if let battery = state.runtime?.battery, let percent = battery.percent,
+            percent.isFinite, (0...100).contains(percent)
+        {
+            result.battery = Int(percent.rounded())
+            result.charged = battery.isCharged == true
             result.charging =
-                battery.isCharging == true && battery.isCharged != true
+                battery.isCharging == true && !result.charged
                 && battery.isPlugged == true
                 && (result.battery ?? 100) < 100
         }
@@ -263,7 +276,9 @@ actor Engine {
                 }
             }
         }
-        if result.live == .done, let age = state.snapshot.aggregate.representative?.ageSeconds, age < 1200 {
+        if result.live == .done, let age = state.snapshot.aggregate.representative?.ageSeconds,
+            (0..<1200).contains(age)
+        {
             changes.append(time.addingTimeInterval(1200 - age))
         }
         if prefs.quiet.enabled {
@@ -281,6 +296,14 @@ actor Engine {
         return result
     }
 
+    private func remember(_ updated: TuningProfile, replacing profile: TuningProfile?, key: String) {
+        if updated.isEmpty {
+            if profile != nil { store.removeObject(forKey: key) }
+        } else if updated != profile, let data = try? JSONEncoder().encode(updated) {
+            store.set(data, forKey: key)
+        }
+    }
+
     @discardableResult
     func run(_ action: Action) throws -> Dashboard {
         let state = try transport.read()
@@ -294,18 +317,26 @@ actor Engine {
             }
             return result
         }
-        let prefs = try Preferences(file: file, backup: backup)
-        let now = Date()
-        if case .refresh = action {
-            return view(state, prefs, at: now)
-        }
         guard let card = state.card
         else { throw TunerError("Connect one SidePulse Pro before changing the lights.") }
+        var prefs = try Preferences(file: file, backup: backup)
+        let profileKey = "tuningProfile.v1." + card.deviceId
+        let profile = store.data(forKey: profileKey).flatMap {
+            try? JSONDecoder().decode(TuningProfile.self, from: $0)
+        }
+        if let profile { prefs.recover(profile) }
+        let now = Date()
+        if case .refresh = action {
+            // Migrate pre-release settings once. Never rewrite the vendor file on refresh.
+            if profile == nil { remember(prefs.tuningProfile, replacing: nil, key: profileKey) }
+            return view(state, prefs, at: now)
+        }
         guard state.outputsEnabled else { throw TunerError("SidePulse output is paused.") }
         var transaction = LightTransaction(
             card: card, preferences: prefs, hold: currentHold(card, prefs, now), at: now)
         try transaction.prepare(action)
         try transaction.commit(to: transport)
+        remember(transaction.prefs.tuningProfile, replacing: profile, key: profileKey)
         if transaction.next != active { active = transaction.next }
         return view(state, transaction.prefs, at: Date())
     }

@@ -14,6 +14,7 @@
 		1A7874B655AB4989FAB8AFB8 /* PulseControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06260D9BCF67CCB98AF2C805 /* PulseControls.swift */; };
 		1ED4E7401CDFB739B8AB0239 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D64670CBD8A45C308503A0 /* Intents.swift */; };
 		3F7EC0DD8066B63679BACD93 /* TunerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D388F96DE843933AF6A63F /* TunerView.swift */; };
+		5EAAEED3C962CEE59E33A8E4 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 27FB464372A1E6B783A9E7B3 /* LICENSE */; };
 		5F75D9BD4EF3B36B49171355 /* GuidedCalibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0297414B3BDFD4F9416A6E6B /* GuidedCalibration.swift */; };
 		6134C62583921EFABEE89FD8 /* SidePulseSocket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D45DCDD2399A5CE005B1D38 /* SidePulseSocket.swift */; };
 		641A0F4F682A278CCEC5C0DC /* Calibration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2CE38B7952D74DA782A60CF4 /* Calibration.swift */; };
@@ -70,10 +71,10 @@
 		1BD70538C4EFDCB4F9B99970 /* PatternEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatternEditor.swift; sourceTree = "<group>"; };
 		21B0D1770F2D6304E4603BF1 /* ColorCorrection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorCorrection.swift; sourceTree = "<group>"; };
 		21D64670CBD8A45C308503A0 /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
+		27FB464372A1E6B783A9E7B3 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		2CE38B7952D74DA782A60CF4 /* Calibration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Calibration.swift; sourceTree = "<group>"; };
 		4850B8F985FCEAB5474704DF /* CalibrationSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalibrationSetup.swift; sourceTree = "<group>"; };
 		6176886DA4A9C9FCB3BA16D8 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		670424FA5EE2325C4466F38C /* SidePulseTuner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SidePulseTuner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		721F1056BF40491CEBECEF55 /* LightTransaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightTransaction.swift; sourceTree = "<group>"; };
 		7D45DCDD2399A5CE005B1D38 /* SidePulseSocket.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidePulseSocket.swift; sourceTree = "<group>"; };
 		82E768523E7DE6712D7C9B05 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -81,6 +82,7 @@
 		91FE72319C25C3F19A653741 /* Controls.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Controls.entitlements; sourceTree = "<group>"; };
 		94C18ADF515A2D880272EAAB /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
 		B012E88D3E40ECBB5565EE34 /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
+		BA796636B24FF2D72D1268D3 /* SidePulse Tuner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "SidePulse Tuner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		C243F73F6EDFBCF22CBF1CB8 /* AutoOffEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoOffEditor.swift; sourceTree = "<group>"; };
 		C5D388F96DE843933AF6A63F /* TunerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunerView.swift; sourceTree = "<group>"; };
 		C71974FE530DD27A6B77ABD0 /* Pattern.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pattern.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 		071D5A97A854A94297A97FC6 = {
 			isa = PBXGroup;
 			children = (
+				27FB464372A1E6B783A9E7B3 /* LICENSE */,
 				F80252C0C3D233BF6E068662 /* App */,
 				7642D22C1C7AC7F3AB23E8ED /* Controls */,
 				2792201B887212BAE407F3D3 /* Core */,
@@ -142,7 +145,7 @@
 			children = (
 				E73C4A8DB4D2732735191895 /* PulseControls.appex */,
 				854CECFB8C28819F7584F2BF /* PulseTests.xctest */,
-				670424FA5EE2325C4466F38C /* SidePulseTuner.app */,
+				BA796636B24FF2D72D1268D3 /* SidePulse Tuner.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -191,7 +194,7 @@
 			packageProductDependencies = (
 			);
 			productName = SidePulseTuner;
-			productReference = 670424FA5EE2325C4466F38C /* SidePulseTuner.app */;
+			productReference = BA796636B24FF2D72D1268D3 /* SidePulse Tuner.app */;
 			productType = "com.apple.product-type.application";
 		};
 		EFB75356C277E7E9587A394F /* PulseControls */ = {
@@ -275,6 +278,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A8A284BF7E74FA4E8ACEABFA /* Assets.xcassets in Resources */,
+				5EAAEED3C962CEE59E33A8E4 /* LICENSE in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -449,7 +453,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -471,8 +475,8 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -524,13 +528,14 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_GENERATE_DEBUGGING_SYMBOLS = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
 				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
@@ -540,8 +545,8 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.3;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -549,6 +554,7 @@
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_SERIALIZE_DEBUGGING_OPTIONS = NO;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TUNER_BUNDLE_ID = "io.github.hilo-hilo.SidePulseTuner";

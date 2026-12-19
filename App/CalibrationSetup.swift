@@ -21,6 +21,7 @@ struct CalibrationSetup: View {
     @State private var draft: GuidedCalibration?
     @State private var full = true
     @State private var busy = false
+    @State private var pending: (session: GuidedCalibration, task: Task<Void, Never>)?
     @State private var problem: String?
 
     private var data: Dashboard { model.dashboard }
@@ -131,8 +132,15 @@ struct CalibrationSetup: View {
         .disabled(busy)
         .interactiveDismissDisabled()
         .onDisappear {
-            // Closing a window must not cancel a later, unrelated light.
-            if let draft { Task { try? await model.runGuide(draft, .cancel) } }
+            // The first write can still be in flight before we have a draft to display.
+            // Wait for it, then cancel only the light owned by this guide.
+            if let session = pending?.session ?? draft {
+                let write = pending?.task
+                Task {
+                    await write?.value
+                    try? await model.runGuide(session, .cancel)
+                }
+            }
         }
         .alert(
             "Calibration paused",
@@ -140,7 +148,9 @@ struct CalibrationSetup: View {
                 get: { problem != nil }, set: { if !$0 { problem = nil } }
             )
         ) {
-            Button("OK", role: .cancel) {}
+            Button("OK", role: .cancel) {
+                if step != .welcome && draft == nil { finish() }
+            }
         } message: {
             Text(problem ?? "")
         }
@@ -271,11 +281,15 @@ struct CalibrationSetup: View {
                 card: card, matches: data.matches,
                 recipes: data.recipes, full: full)
         busy = true
-        Task {
-            defer { busy = false }
+        let task = Task {
+            defer {
+                pending = nil
+                busy = false
+            }
             do {
                 try await model.runGuide(session, operation)
                 if operation == .save {
+                    pending = nil
                     draft = nil
                     finish()
                 } else {
@@ -287,6 +301,7 @@ struct CalibrationSetup: View {
                 model.refresh()
             }
         }
+        pending = (session, task)
     }
 
     private func leave() {
@@ -298,8 +313,12 @@ struct CalibrationSetup: View {
         draft = nil
         busy = true
         Task {
-            do { try await model.runGuide(session, .cancel) } catch {
-                model.message = "The test will stop automatically. \(error.localizedDescription)"
+            do {
+                try await model.runGuide(session, .cancel)
+            } catch {
+                problem = "The test will stop automatically. \(error.localizedDescription)"
+                busy = false
+                return
             }
             busy = false
             finish()

@@ -56,7 +56,8 @@ struct Calibration: View {
     private var canSave: Bool {
         guard data.connected, valid else { return false }
         if mode == .observe {
-            return observation != position.rgb
+            // A manual change can replace a previous estimate without erasing the observation.
+            return observation != position.rgb || estimate != saved
         }
         return saved != position.rgb
     }

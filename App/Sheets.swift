@@ -1,9 +1,33 @@
+import Security
 import SwiftUI
 import WidgetKit
 
 struct ControlsGuide: View {
     @Environment(\.dismiss) var dismiss
     @State private var count: Int?
+
+    // A locally signed app can appear in the gallery even if macOS cannot route an action.
+    static let supportsActions: Bool = {
+        guard #available(macOS 27.0, *) else { return false }
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess, let code,
+            SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+                == errSecSuccess,
+            let data = info as? [String: Any]
+        else { return false }
+        return data[kSecCodeInfoTeamIdentifier as String] is String
+    }()
+
+    private var instructions: String {
+        if Self.supportsActions {
+            return
+                "Open Control Center. Select Edit Controls and search for SidePulse Tuner. Drag in the buttons you want."
+        }
+        return
+            "Use the menu bar in this build. Control Center actions require macOS 27 or later and a build signed with an Apple development team."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
@@ -13,10 +37,7 @@ struct ControlsGuide: View {
                     Text("\(count) added").foregroundStyle(.secondary)
                 }
             }
-            Text(
-                "Open Control Center in the menu bar. Click Edit Controls, then search for SidePulse Tuner. Drag in the buttons you want."
-            )
-            .fixedSize(horizontal: false, vertical: true)
+            Text(instructions).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 13) {
                 row("slider.horizontal.3", "Open SidePulse Tuner", "Open this window.")
                 row("circle.dotted", "Set Agent Status", "Press to show Working for 5 minutes by default.")
@@ -25,17 +46,25 @@ struct ControlsGuide: View {
                 row("lightbulb.slash", "Lights Off", "Keep the lights off until you switch modes.")
                 row("timer", "Set Auto-Off", "Set the delay after an agent finishes.")
             }.padding(16).frame(maxWidth: .infinity, alignment: .leading).panelBackground()
-            Text(
-                "Control-click a button to change its settings. Add another copy for a different status or brightness."
-            )
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            if Self.supportsActions {
+                Text(
+                    "Control-click a button to change its settings. Add a second button for a different preset."
+                )
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Link(
+                    "Build with Control Center support",
+                    destination: URL(
+                        string: "https://github.com/Hilo-Hilo/SidePulse-Pro-App/blob/main/BUILD.md")!)
+            }
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 430)
-            .task { count = try? await ControlCenter.shared.currentControls().count }
+            .task {
+                if Self.supportsActions { count = try? await ControlCenter.shared.currentControls().count }
+            }
     }
 
     func row(_ symbol: String, _ title: String, _ detail: String) -> some View {
@@ -129,7 +158,15 @@ struct HoursEditor: View {
 struct SaveDialog: View {
     @ObservedObject var model: PanelModel
     @State private var name = ""
+    @State private var patterns: [Signal: Pattern]?
     @Environment(\.dismiss) var dismiss
+
+    init(model: PanelModel) {
+        self.model = model
+        // Keep the selected patterns even if the card disconnects while the user types.
+        _patterns = State(initialValue: model.presetPatterns)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Save light preset").font(.title2.bold())
@@ -144,16 +181,19 @@ struct SaveDialog: View {
                 model.presets.contains { $0.name.caseInsensitiveCompare(title) == .orderedSame }
                 || Palette.allCases.contains { $0.rawValue.caseInsensitiveCompare(title) == .orderedSame }
             HStack {
-                if used {
+                if patterns == nil {
+                    Text("Reopen this dialog after reconnecting.").foregroundStyle(.secondary).font(.callout)
+                } else if used {
                     Text("Name already in use").foregroundStyle(.secondary).font(.callout)
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    model.savePreset(title)
+                    guard let patterns else { return }
+                    model.savePreset(title, patterns: patterns)
                     dismiss()
                 }.keyboardShortcut(.defaultAction)
-                    .disabled(title.isEmpty || title.count > 42 || used)
+                    .disabled(patterns == nil || title.isEmpty || title.count > 42 || used)
             }
         }.padding(24).frame(width: 360)
     }

@@ -25,4 +25,4 @@ Scripts/build.sh build
 
 If you changed an LED program or the session display, also run `Scripts/validate.sh` with a compatible local SidePulse installation. For UI changes, exercise first launch, a disconnected card, cancellation and reopening Settings. Separate simulator results from observations on real hardware.
 
-Use synthetic colors and device IDs for tests. Keep local settings, signing files, build products and app archives out of commits. This project distributes source only.
+Use synthetic colors and device IDs for tests. Keep local settings, signing files, build products and app archives out of commits. Publish verified disk images and their checksums as GitHub release assets. See the [packaging instructions](BUILD.md).

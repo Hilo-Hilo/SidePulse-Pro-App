@@ -72,6 +72,7 @@ enum TunerDestination: String, AppEnum {
 
 struct OpenTuner: OpenIntent {
     static let title: LocalizedStringResource = "Open SidePulse Tuner"
+    @available(macOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets {
         .main
     }
@@ -97,6 +98,7 @@ struct SetDisplay: AppIntent {
     static let title: LocalizedStringResource = "Set SidePulse Display"
     static let description =
         IntentDescription("Show an agent status temporarily or switch to automatic, battery, or off.")
+    @available(macOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets {
         .main
     }
@@ -125,6 +127,7 @@ struct SetDisplay: AppIntent {
 
 struct SetBrightness: AppIntent {
     static let title: LocalizedStringResource = "Set SidePulse Brightness"
+    @available(macOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets {
         .main
     }
@@ -152,7 +155,7 @@ struct SetBrightness: AppIntent {
 enum TunerIntentError: LocalizedError {
     case unavailable
     var errorDescription: String? {
-        "Open SidePulse Tuner and try again."
+        "Use the SidePulse Tuner menu bar. Control Center needs a team-signed build on macOS 27 or later."
     }
 }
 
@@ -167,6 +170,7 @@ struct SetAutoOff: AppIntent {
         IntentDescription(
             "Choose how many minutes to light the card after the last agent stops. Zero turns it off immediately."
         )
+    @available(macOS 27.0, *)
     static var allowedExecutionTargets: IntentExecutionTargets {
         .main
     }
@@ -184,8 +188,7 @@ struct SetAutoOff: AppIntent {
     func perform() async throws -> some IntentResult {
         #if TUNER_APP
             guard (0...240).contains(minutes) else { throw TunerError("Choose a delay from 0 to 240 minutes.") }
-            let updated = try await Engine.shared.run(.setAutoOffDelay(minutes * 60))
-            await PanelModel.shared.accept(updated)
+            try await PanelModel.shared.perform(.setAutoOffDelay(minutes * 60))
         #else
             try rejectExtensionCall()
         #endif

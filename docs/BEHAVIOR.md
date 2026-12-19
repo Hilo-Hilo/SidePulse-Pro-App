@@ -24,13 +24,13 @@ Choose **Agents**, then **Auto-off** or **⌘T**. Set a delay from 1 second to 2
 
 For a 30-minute delay, Done can show for 20 minutes and Idle for the remaining 10. They share one program. If an interrupt goes straight to Idle, the full delay starts there. New work replaces the program. Reconnecting, changing brightness, or changing the pattern can restart the countdown.
 
-**Battery** shows charge. **Off** keeps the card dark. A temporary status returns to agent tracking when it expires. Dark hours can suppress the light during a schedule you choose.
+**Battery** shows charge with the colors set by SidePulse. If no battery reading is available, the service shows agent activity. **Off** keeps the card dark. A temporary status returns to agent tracking when it expires. Dark hours can suppress the light during a schedule you choose.
 
 ## Quick access
 
 The sliders menu stays available when you close the window. You can turn it off in Settings. Use **⌘Q** to quit Tuner. The official SidePulse software continues to run.
 
-Control Center has six available actions. Add them with **Edit Controls**, then Control-click a configurable button to change its action. Add more than one **Set Agent Status** button to keep favorite choices handy.
+The GitHub disk image supports the editor and menu bar. To use the six Control Center actions, [build with an Apple development team](../BUILD.md) on macOS 27 or later. Add them with **Edit Controls**, then Control-click a configurable button to change its action. Add more than one **Set Agent Status** button to keep favorite choices handy.
 
 | Control | Result |
 | --- | --- |
@@ -46,6 +46,7 @@ Control Center has six available actions. Add them with **Edit Controls**, then 
 - Tuner reads the current SidePulse snapshot from `~/.local/state/sidepulse/agent-monitor/program-status.sock`. It uses status fields for the display. It does not need conversation text.
 - Agent patterns, schedules and color matches live in `~/.config/sidepulse/agent-monitor/settings.json`. Tuner checks for conflicting edits, preserves unrelated fields, and saves a first backup at `~/Library/Application Support/SidePulse Tuner/Before Tuning.json`.
 - Presets, first-run state, menu visibility and temporary overrides use the app’s local preferences.
+- Tuner also saves a local recovery profile for each card. It holds color matches, observations, editable pattern values and timer settings. This preserves your choices when the official software converts light patterns to named files. If another editor changes a program, Tuner checks its contents and leaves conflicting patterns under external control.
 - Visible windows use file change notifications and one-time deadlines. The card runs the animations. Tuner adds no remote listener, analytics or login item.
 
 Review the backup before restoring it. It can contain unrelated SidePulse settings and older values. Never attach raw settings, backups or session logs to a public issue.

@@ -2,11 +2,11 @@ name: SidePulseTuner
 options:
   minimumXcodeGenVersion: 2.42.0
   deploymentTarget:
-    macOS: '27.0'
+    macOS: '26.0'
   createIntermediateGroups: true
 settings:
   base:
-    MACOSX_DEPLOYMENT_TARGET: '27.0'
+    MACOSX_DEPLOYMENT_TARGET: '26.0'
     SWIFT_VERSION: '5.0'
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_HARDENED_RUNTIME: YES
@@ -14,17 +14,27 @@ settings:
     CODE_SIGN_IDENTITY: '-'
     CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
     TUNER_BUNDLE_ID: io.github.hilo-hilo.SidePulseTuner
-    MARKETING_VERSION: '1.3'
-    CURRENT_PROJECT_VERSION: '7'
+    MARKETING_VERSION: '1.0'
+    CURRENT_PROJECT_VERSION: '8'
     REGISTER_WITH_LAUNCH_SERVICES: NO
     GENERATE_INFOPLIST_FILE: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+  configs:
+    Release:
+      GCC_GENERATE_DEBUGGING_SYMBOLS: NO
+      SWIFT_SERIALIZE_DEBUGGING_OPTIONS: NO
 targets:
   SidePulseTuner:
     type: application
     platform: macOS
-    sources: [App, Core, Shared]
+    productName: SidePulse Tuner
+    sources:
+      - App
+      - Core
+      - Shared
+      - path: LICENSE
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: SidePulse Tuner

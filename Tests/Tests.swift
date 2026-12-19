@@ -14,6 +14,7 @@ private final class FakeTransport: PulseTransport, @unchecked Sendable {
     var activeCount = 1
     var age: Double = 15
     var recentAge: Double?
+    var battery: MonitorState.Runtime.Battery?
     var sessions: [MonitorState.Snapshot.Row]?
     var origin: String? = "Codex UI"
     func read() throws -> MonitorState {
@@ -40,7 +41,7 @@ private final class FakeTransport: PulseTransport, @unchecked Sendable {
             ),
             outputsEnabled: enabled,
             outputErrors: [:],
-            runtime: nil
+            runtime: .init(battery: battery)
         )
     }
 
@@ -788,5 +789,272 @@ extension TunerTests {
             })
         XCTAssertEqual(try Data(contentsOf: settings), otherWrite)
         XCTAssertEqual(try Data(contentsOf: backup), initial)
+    }
+}
+
+extension TunerTests {
+    func testMissingOrMalformedBatteryFollowsAgentOutput() async throws {
+        let withoutBattery = try await engine.run(.base(.battery))
+        XCTAssertEqual(withoutBattery.mode, .battery)
+        XCTAssertEqual(withoutBattery.current, Signal.working.original)
+        XCTAssertEqual(withoutBattery.samples, Signal.working.original.effect.sample)
+        for bad in [Double.nan, .infinity, 1e100, -1, 101] {
+            stub.battery = .init(percent: bad, isCharging: true, isCharged: false, isPlugged: true)
+            let result = try await engine.run(.refresh)
+            XCTAssertNil(result.battery)
+            XCTAssertFalse(result.charging)
+            XCTAssertEqual(result.current, Signal.working.original)
+        }
+        XCTAssertTrue(stub.writes.isEmpty)
+    }
+
+    func testBatteryPreviewMatchesServiceWhenChargingOrCharged() async throws {
+        stub.battery = .init(percent: 12.5, isCharging: true, isCharged: false, isPlugged: true)
+        let low = try await engine.run(.base(.battery))
+        XCTAssertEqual(low.current.rgb, 0x80FFC8)
+        XCTAssertTrue(low.charging)
+        stub.battery = .init(percent: 96, isCharging: false, isCharged: true, isPlugged: true)
+        let full = try await engine.run(.refresh)
+        XCTAssertEqual(full.current.rgb, 0x00FF66)
+        XCTAssertEqual(full.battery, 96)
+        XCTAssertEqual(full.samples, [Double](repeating: 1, count: 8))
+        XCTAssertFalse(full.charging)
+    }
+
+    /// SidePulse turns inline patterns into named .LED files when it saves an unrelated preference.
+    private func simulateServiceSave() throws {
+        let directory = folder.appendingPathComponent("animations")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var data = try read().object.filter { !$0.key.hasPrefix("tuner_") }
+        var entries = try XCTUnwrap(data["agent_animations"] as? [String: JSONObject])
+        var library = data["custom_agent_animations"] as? [String: JSONObject] ?? [:]
+        for (key, entry) in entries where entry["style"] as? String == "custom" {
+            let source = try XCTUnwrap(entry["custom_program"] as? String)
+            let filename = key + ".LED"
+            let id = "custom:" + key
+            try Data((source + "\n").utf8).write(to: directory.appendingPathComponent(filename))
+            library[id] = ["name": key, "file": filename]
+            entries[key] = ["style": id, "custom_program": ""]
+        }
+        data["agent_animations"] = entries
+        data["custom_agent_animations"] = library
+        data["unrelated"] = ["favorite": 42]
+        try JSONSerialization.data(withJSONObject: data).write(to: settings, options: .atomic)
+    }
+
+    func testOfficialSavePreservesCalibrationTimerAndEditablePatterns() async throws {
+        let edited = Pattern(0x82A844, .scan, .slow)
+        try await engine.run(.edit(.working, edited))
+        try await engine.run(.recordAppearance(0xFFFFFF, 0xABAA88))
+        try await engine.run(.calibrate(edited.rgb, 0x987654))
+        let before = try await engine.run(.saveAutoOff(AutoOff(seconds: 850, light: .idle)))
+        try simulateServiceSave()
+        let normalized = try Data(contentsOf: settings)
+        let reopened = Engine(transport: stub, file: settings, backup: backup, suite: suite)
+        let restored = try await reopened.run(.refresh)
+        XCTAssertEqual(restored.matches, before.matches)
+        XCTAssertEqual(restored.observations, before.observations)
+        XCTAssertEqual(restored.autoOff, before.autoOff)
+        XCTAssertEqual(restored.recipes, before.recipes)
+        XCTAssertEqual(try Data(contentsOf: settings), normalized)
+        try await reopened.run(.brightness(50))
+        let saved = try read().object
+        XCTAssertEqual((saved["unrelated"] as? [String: Int])?["favorite"], 42)
+        let entries = try XCTUnwrap(saved["agent_animations"] as? [String: JSONObject])
+        XCTAssertEqual(entries["working"]?["style"] as? String, "custom:working")
+        XCTAssertEqual(entries["completed"]?["style"] as? String, "custom:completed")
+        let result = try await reopened.run(.setAutoOffDelay(300))
+        XCTAssertEqual(result.autoOff, AutoOff(seconds: 300, light: .idle))
+        XCTAssertEqual(try command("completed"), try command("idle_ready"))
+        XCTAssertTrue(stub.writes.isEmpty)
+    }
+
+    func testModifiedExternalProgramNeverRecoversAnOldTimer() async throws {
+        try await engine.run(.saveAutoOff(AutoOff(seconds: 900)))
+        try simulateServiceSave()
+        let vendorFile = folder.appendingPathComponent("animations/completed.LED")
+        let newer = Data("#AB00FF 120ms cosine\n".utf8)
+        try newer.write(to: vendorFile)
+        let normalized = try Data(contentsOf: settings)
+        let result = try await engine.run(.refresh)
+        XCTAssertNil(result.autoOff.seconds)
+        XCTAssertTrue(result.recipes[.done]?.isExternal == true)
+        XCTAssertTrue(result.recipes[.idle]?.isExternal == true)
+        do {
+            try await engine.run(.setAutoOffDelay(60))
+            XCTFail("An external timer program must remain unchanged.")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: vendorFile), newer)
+        XCTAssertEqual(try Data(contentsOf: settings), normalized)
+    }
+
+    func testVendorChangeToAnyWorkingAliasCancelsRecovery() async throws {
+        try await engine.run(.edit(.working, Pattern(0x0087FF, .scan)))
+        try simulateServiceSave()
+        let changed = folder.appendingPathComponent("animations/tool_running.LED")
+        try Data("#AA22AA\n".utf8).write(to: changed)
+        let state = try await engine.run(.refresh)
+        XCTAssertTrue(state.recipes[.working]?.isExternal == true)
+        XCTAssertTrue(stub.writes.isEmpty)
+    }
+
+    func testInlineAliasConflictsAreNeverOverwrittenByAutomaticChanges() async throws {
+        let cyan = ComparisonStrip.original
+        try await engine.run(.edit(.working, Pattern(cyan, .wave)))
+        var settingsFile = try read()
+        var entries = try XCTUnwrap(settingsFile.object["agent_animations"] as? [String: JSONObject])
+        let other: JSONObject = ["style": "custom", "custom_program": "#123456 100ms cosine"]
+        entries["tool_running"] = other
+        entries["idle_ready"] = ["style": "default"]
+        entries["unknown"] = other
+        settingsFile.object["agent_animations"] = entries
+        try settingsFile.commit()
+        let result = try await engine.run(.calibrate(cyan, 0x0099FF))
+        XCTAssertTrue(result.recipes[.working]?.isExternal == true)
+        XCTAssertTrue(result.recipes[.idle]?.isExternal == true)
+        let updated = try XCTUnwrap(try read().object["agent_animations"] as? [String: JSONObject])
+        for key in ["tool_running", "unknown", "working", "idle_ready"] {
+            XCTAssertTrue(NSDictionary(dictionary: try XCTUnwrap(updated[key])).isEqual(to: entries[key]!))
+        }
+        let before = try Data(contentsOf: settings)
+        do {
+            try await engine.run(.setAutoOffDelay(60))
+            XCTFail("An external alias prevents an automatic timer change.")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: settings), before)
+    }
+
+    func testLegacyFirstRefreshRecoversOwnedPatternsWithMissingAliases() async throws {
+        let pattern = Pattern(0x0077AD, .wave, .slow)
+        var prefs = try read()
+        try prefs.configure([.working: pattern])
+        try prefs.match(pattern.rgb, to: 0x0066AA)
+        try prefs.setAutoOff(AutoOff(seconds: 750))
+        var entries = try XCTUnwrap(prefs.object["agent_animations"] as? [String: JSONObject])
+        for key in ["tool_running", "long_task_progress", "unknown"] { entries.removeValue(forKey: key) }
+        prefs.object["agent_animations"] = entries
+        try prefs.commit()
+        let original = try Data(contentsOf: settings)
+        let first = try await engine.run(.refresh)
+        XCTAssertEqual(first.recipes[.working]?.isExternal, false)
+        XCTAssertEqual(try Data(contentsOf: settings), original)
+        try simulateServiceSave()
+        let reopened = Engine(transport: stub, file: settings, backup: backup, suite: suite)
+        let restored = try await reopened.run(.refresh)
+        XCTAssertEqual(restored.recipes, first.recipes)
+        XCTAssertEqual(restored.matches, first.matches)
+        XCTAssertEqual(restored.autoOff, first.autoOff)
+        XCTAssertTrue(stub.writes.isEmpty)
+    }
+
+    func testIndependentCalibrationSurvivesExternalReplacementAndCanBeReset() async throws {
+        let white = ComparisonStrip.white
+        try await engine.run(.edit(.working, Pattern(0x0123FF, .solid)))
+        let original = try await engine.run(.recordAppearance(white, 0xABAA88))
+        try simulateServiceSave()
+        let changed = folder.appendingPathComponent("animations/working.LED")
+        try Data("#FFAA22\n".utf8).write(to: changed)
+        let restored = try await engine.run(.refresh)
+        XCTAssertEqual(restored.matches, original.matches)
+        XCTAssertEqual(restored.observations, original.observations)
+        XCTAssertTrue(restored.recipes[.working]?.isExternal == true)
+        try await engine.run(.calibrate(white, white))
+        try simulateServiceSave()
+        let reset = try await engine.run(.refresh)
+        XCTAssertTrue(reset.matches.isEmpty)
+        XCTAssertEqual(reset.observations, original.observations)
+        XCTAssertEqual(try String(contentsOf: changed, encoding: .utf8), "#FFAA22\n")
+    }
+
+    func testConcurrentVendorProgramEditPreventsReplacingItsReference() async throws {
+        try await engine.run(.edit(.working, Pattern(0x0087FF, .scan)))
+        let saved = try read().tuningProfile
+        try simulateServiceSave()
+        let normalized = try Data(contentsOf: settings)
+        var pending = try read()
+        pending.recover(saved)
+        XCTAssertFalse(pending.recipe(.working).isExternal)
+        try pending.configure([.working: Pattern(0xFF2233, .solid)])
+        let changed = folder.appendingPathComponent("animations/working.LED")
+        let vendor = Data("#AABB33\n".utf8)
+        try vendor.write(to: changed)
+        XCTAssertThrowsError(try pending.commit())
+        XCTAssertEqual(try Data(contentsOf: changed), vendor)
+        XCTAssertEqual(try Data(contentsOf: settings), normalized)
+    }
+
+    func testFailedWriteDoesNotStoreNewCalibrationLocally() async throws {
+        let cyan = ComparisonStrip.original
+        try await engine.run(.calibrate(cyan, 0x0087FF))
+        try await engine.run(.show(.working, seconds: 300))
+        stub.failure = true
+        do {
+            try await engine.run(.calibrate(cyan, 0x00B6FF))
+            XCTFail("A failed light command should roll back the edit.")
+        } catch {}
+        try simulateServiceSave()
+        let reopened = Engine(transport: stub, file: settings, backup: backup, suite: suite)
+        let restored = try await reopened.run(.refresh)
+        XCTAssertEqual(restored.matches[cyan], 0x0087FF)
+    }
+
+    func testRecoveredMetadataDoesNotCrossCardsOrResurrectExplicitResets() async throws {
+        let cyan = ComparisonStrip.original
+        try await engine.run(.calibrate(cyan, 0x00ABFF))
+        try await engine.run(.saveAutoOff(AutoOff(seconds: 300)))
+        try simulateServiceSave()
+        stub.deviceID = "sidepulse:other"
+        let unrelated = try await engine.run(.refresh)
+        XCTAssertTrue(unrelated.matches.isEmpty)
+        XCTAssertNil(unrelated.autoOff.seconds)
+        stub.deviceID = "sidepulse:sample"
+        try await engine.run(.calibrate(cyan, cyan))
+        try await engine.run(.setAutoOffDelay(nil))
+        try simulateServiceSave()
+        let reset = try await engine.run(.refresh)
+        XCTAssertTrue(reset.matches.isEmpty)
+        XCTAssertNil(reset.autoOff.seconds)
+        XCTAssertEqual(reset.recipes[.working]?.pattern.rgb, cyan)
+        XCTAssertFalse(reset.recipes[.working]?.isExternal == true)
+    }
+}
+
+extension TunerTests {
+    func testRestoredVendorDefaultShowsTheProgramActuallySent() async throws {
+        let cyan = ComparisonStrip.original
+        let adjusted = try await engine.run(.calibrate(cyan, 0x0099FF))
+        XCTAssertEqual(adjusted.current.rgb, 0x0099FF)
+        try simulateServiceSave()
+        var prefs = try read()
+        var entries = try XCTUnwrap(prefs.object["agent_animations"] as? [String: JSONObject])
+        for key in Signal.working.keys { entries[key] = ["style": "default"] }
+        prefs.object["agent_animations"] = entries
+        try prefs.commit()
+        let reset = try await engine.run(.refresh)
+        XCTAssertEqual(reset.matches[cyan], 0x0099FF)
+        XCTAssertEqual(reset.current, Signal.working.original)
+        let manual = try await engine.run(.show(.working, seconds: 60))
+        XCTAssertEqual(manual.current, reset.current)
+        XCTAssertEqual(stub.writes.last?.0, manual.current.program)
+    }
+
+    func testNegativeCompletionAgeDoesNotScheduleAnUnboundedDelay() async throws {
+        stub.mode = "completed"
+        stub.age = -1e100
+        let snapshot = try await engine.run(.refresh)
+        XCTAssertNil(snapshot.nextChange)
+        XCTAssertTrue(stub.writes.isEmpty)
+    }
+
+    func testCalibrationDoesNotApplyTwiceToAManualPreview() async throws {
+        let cyan = ComparisonStrip.original
+        try await engine.run(.calibrate(cyan, 0x0099FF))
+        try await engine.run(.calibrate(0x0099FF, 0x0066FF))
+        let shown = try await engine.run(.show(.working, seconds: 60))
+        XCTAssertEqual(shown.current.rgb, 0x0099FF)
+        XCTAssertEqual(stub.writes.last?.0, shown.current.program)
+        let preview = try await engine.run(.preview(.working, Signal.working.original))
+        XCTAssertEqual(preview.current, shown.current)
+        XCTAssertEqual(stub.writes.last?.0, preview.current.program)
     }
 }

@@ -77,6 +77,20 @@ struct QuietHours: Codable, Equatable, Sendable {
     }
 }
 
+/// SidePulse converts inline light programs to named files and omits unknown keys on save.
+/// Keep only our editable values locally. Never cache or restore an external program.
+struct TuningProfile: Codable, Equatable {
+    var matches: ColorMatches
+    var observations: ColorMatches
+    var patterns: [Signal: Pattern]
+    var seconds: Int?
+    var light: Signal
+
+    var isEmpty: Bool {
+        matches.isEmpty && observations.isEmpty && patterns.isEmpty && seconds == nil
+    }
+}
+
 /// A read-modify-write transaction. Keep unknown SidePulse settings, user profiles and other devices intact.
 struct Preferences {
     static let file = FileManager.default.homeDirectoryForCurrentUser
@@ -87,6 +101,8 @@ struct Preferences {
     let file: URL
     let backup: URL
     private let original: Data
+    private var recovered: TuningProfile?
+    private var namedSources: [String: String] = [:]
 
     init(file: URL = Self.file, backup: URL = Self.backup) throws {
         self.file = file
@@ -119,6 +135,10 @@ struct Preferences {
             try original.write(to: backup, options: .withoutOverwriting)
             try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: backup.path)
         }
+        // The official editor can edit a named file without changing settings.json.
+        guard namedSources.allSatisfy({ namedProgram($0.key, requireFile: true) == $0.value }),
+            try Data(contentsOf: file) == original
+        else { throw TunerError("SidePulse settings changed. Refresh before saving again.") }
         try data.write(to: file, options: .atomic)
         do {
             try afterWrite()
@@ -182,11 +202,11 @@ struct Preferences {
     }
 
     var matches: ColorMatches {
-        colors("tuner_color_matches")
+        colors("tuner_color_matches", fallback: recovered?.matches)
     }
 
     var observations: ColorMatches {
-        colors("tuner_observed_colors")
+        colors("tuner_observed_colors", fallback: recovered?.observations)
     }
 
     /// SidePulse owns expiry. Match the key order used by its settings reader.
@@ -202,6 +222,9 @@ struct Preferences {
     }
 
     var autoOff: AutoOff {
+        if object["tuner_auto_off"] == nil, let recovered, let seconds = recovered.seconds {
+            return AutoOff(seconds: seconds, light: recovered.light)
+        }
         guard let setting = object["tuner_auto_off"] as? JSONObject,
             let seconds = setting["seconds"] as? Int,
             (0...AutoOff.limit).contains(seconds)
@@ -213,6 +236,7 @@ struct Preferences {
         try value.validate()
         guard value != autoOff else { return }
         let patterns = try inactivePatterns()
+        recovered?.seconds = nil
         if let seconds = value.seconds {
             object["tuner_auto_off"] = ["seconds": seconds, "light": value.light.rawValue] as JSONObject
         } else {
@@ -235,7 +259,8 @@ struct Preferences {
         return patterns
     }
 
-    private func colors(_ key: String) -> ColorMatches {
+    private func colors(_ key: String, fallback: ColorMatches?) -> ColorMatches {
+        if object[key] == nil, let fallback { return fallback }
         let raw = object[key] as? [String: Int] ?? [:]
         var map: ColorMatches = [:]
         for (input, output) in raw {
@@ -246,11 +271,15 @@ struct Preferences {
         return map
     }
 
+    private func hexMap(_ values: ColorMatches) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: values.map { (Pattern($0.key, .solid).hex, $0.value) })
+    }
+
     mutating func record(_ reference: Int, seen: Int) throws {
         guard (0...0xFFFFFF).contains(reference), (0...0xFFFFFF).contains(seen) else {
             throw TunerError("Choose a valid observation.")
         }
-        var samples = object["tuner_observed_colors"] as? [String: Int] ?? [:]
+        var samples = hexMap(observations)
         samples[Pattern(reference, .solid).hex] = seen
         object["tuner_observed_colors"] = samples
         try match(reference, to: ColorCorrection.estimate(target: reference, observed: seen))
@@ -272,7 +301,8 @@ struct Preferences {
         if autoOff.seconds != nil && AutoOff.inactive.contains(where: { patterns[$0] != nil }) {
             try patterns.merge(inactivePatterns()) { current, _ in current }
         }
-        var colors = object["tuner_color_matches"] as? [String: Int] ?? [:]
+        var colors = hexMap(matches)
+        recovered?.matches.removeAll()
         colors[Pattern(reference, .solid).hex] = output == reference ? nil : output
         object["tuner_color_matches"] = colors.isEmpty ? nil : colors
         try configure(patterns)
@@ -324,10 +354,105 @@ struct Preferences {
         return Pattern(value, effect, speed)
     }
 
+    var tuningProfile: TuningProfile {
+        let settings = object["agent_animations"] as? [String: JSONObject] ?? [:]
+        var patterns: [Signal: Pattern] = [:]
+        for signal in Signal.allCases {
+            guard let entry = signal.keys.compactMap({ settings[$0] }).first,
+                let style = entry["style"] as? String,
+                style == "custom" || style.hasPrefix("custom:")
+            else { continue }
+            let candidate = recipe(signal)
+            if !candidate.isExternal { patterns[signal] = candidate.pattern }
+        }
+        let timer = AutoOff.inactive.allSatisfy { patterns[$0] != nil } ? autoOff : AutoOff()
+        return TuningProfile(
+            matches: matches, observations: observations, patterns: patterns,
+            seconds: timer.seconds, light: timer.light)
+    }
+
+    /// Compare every alias, including all three Working states, before treating a vendor
+    /// file as editable. Leave the vendor's references in place until the user edits a pattern.
+    mutating func recover(_ profile: TuningProfile) {
+        guard (try? AutoOff(seconds: profile.seconds, light: profile.light).validate()) != nil,
+            [profile.matches, profile.observations].allSatisfy({ map in
+                map.allSatisfy { (0...0xFFFFFF).contains($0.key) && (0...0xFFFFFF).contains($0.value) }
+            })
+        else { return }
+        let settings = object["agent_animations"] as? [String: JSONObject] ?? [:]
+        let corrections = object["tuner_color_matches"] == nil ? profile.matches : matches
+        var restored = profile
+        var files: [String: String] = [:]
+        restored.patterns = profile.patterns.filter { signal, pattern in
+            guard (0...0xFFFFFF).contains(pattern.rgb) else { return false }
+            let expected: String
+            if let seconds = profile.seconds, AutoOff.inactive.contains(signal) {
+                guard let selected = profile.patterns[profile.light],
+                    let timed = try? selected.adjusted(corrections).timedProgram(seconds: seconds)
+                else { return false }
+                expected = timed
+            } else {
+                expected = pattern.adjusted(corrections).program
+            }
+            let entries = signal.keys.compactMap { settings[$0] }
+            guard !entries.isEmpty else { return false }
+            return entries.allSatisfy { entry in
+                guard let style = entry["style"] as? String else { return false }
+                if style == "custom" {
+                    return storedPattern(entry) == pattern && entry["custom_program"] as? String == expected
+                }
+                guard (files[style] ?? namedProgram(style, requireFile: true)) == expected else {
+                    return false
+                }
+                files[style] = expected
+                return true
+            }
+        }
+        // Done and Idle share one timer. A change to either invalidates the entire pair.
+        if profile.seconds != nil, AutoOff.inactive.contains(where: { restored.patterns[$0] == nil }) {
+            restored.seconds = nil
+            for signal in AutoOff.inactive { restored.patterns[signal] = nil }
+        }
+        // Color measurements belong to the card, even when the user changes all patterns.
+        recovered = restored
+        namedSources = files
+    }
+
+    private func namedProgram(_ style: String, requireFile: Bool = false) -> String? {
+        guard style.hasPrefix("custom:"),
+            let custom = (object["custom_agent_animations"] as? [String: JSONObject])?[style]
+        else { return nil }
+        let directory = file.deletingLastPathComponent().appendingPathComponent("animations")
+        if let name = custom["file"] as? String, name == (name as NSString).lastPathComponent,
+            name.uppercased().hasSuffix(".LED")
+        {
+            let url = directory.appendingPathComponent(name)
+            if let info = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey]),
+                info.isSymbolicLink == false, info.isRegularFile == true,
+                let data = try? String(contentsOf: url, encoding: .utf8)
+            {
+                return data.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return requireFile ? nil : custom["program"] as? String
+    }
+
     func recipe(_ signal: Signal) -> Recipe {
         let settings = object["agent_animations"] as? [String: JSONObject] ?? [:]
-        guard let entry = signal.keys.compactMap({ settings[$0] }).first,
-            let style = entry["style"] as? String, style != "default"
+        let entries = signal.keys.compactMap { settings[$0] }
+        guard let first = entries.first else { return Recipe(signal.original) }
+        var result = resolve(signal, first, settings)
+        // Working and Idle each map to several SidePulse states. Do not replace a
+        // different program on a secondary state when recalibrating or changing a timer.
+        if !result.isExternal, entries.dropFirst().contains(where: { resolve(signal, $0, settings) != result })
+        {
+            result.isExternal = true
+        }
+        return result
+    }
+
+    private func resolve(_ signal: Signal, _ entry: JSONObject, _ settings: [String: JSONObject]) -> Recipe {
+        guard let style = entry["style"] as? String, style != "default"
         else { return Recipe(signal.original) }
         if style == "custom", let program = entry["custom_program"] as? String {
             if let pattern = storedPattern(entry) {
@@ -347,31 +472,11 @@ struct Preferences {
             }
             return Recipe(signal.original, source: program, external: true)
         }
-        if style.hasPrefix("custom:"),
-            let custom = (object["custom_agent_animations"] as? [String: JSONObject])?[style]
-        {
-            let directory = file.deletingLastPathComponent().appendingPathComponent("animations")
-            if let name = custom["file"] as? String, name == (name as NSString).lastPathComponent,
-                name.uppercased().hasSuffix(".LED")
-            {
-                let url = directory.appendingPathComponent(name)
-                if (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
-                    let data = try? String(contentsOf: url, encoding: .utf8)
-                {
-                    return Recipe(
-                        signal.original,
-                        source: data.trimmingCharacters(in: .whitespacesAndNewlines),
-                        external: true
-                    )
-                }
-            }
-            if let program = custom["program"] as? String {
-                return Recipe(
-                    signal.original,
-                    source: program,
-                    external: true
-                )
-            }
+        if style.hasPrefix("custom:"), let pattern = recovered?.patterns[signal] {
+            return Recipe(pattern, source: pattern.adjusted(matches).program)
+        }
+        if let program = namedProgram(style) {
+            return Recipe(signal.original, source: program, external: true)
         }
         let known: [String: Pattern] = [
             "idle-pulse": Signal.idle.original, "cyan-roll": Signal.working.original,

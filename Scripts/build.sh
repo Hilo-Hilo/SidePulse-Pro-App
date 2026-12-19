@@ -3,11 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${BUILD_ROOT:-$HOME/Library/Developer/Xcode/DerivedData/SidePulseTuner-local}"
-args=(-project SidePulseTuner.xcodeproj -destination 'platform=macOS,arch=arm64' -derivedDataPath "$out")
+args=(-project SidePulseTuner.xcodeproj -derivedDataPath "$out")
 
 case "${1:-build}" in
     test)
-        exec xcodebuild "${args[@]}" -scheme SidePulseCoreTests -configuration Debug test
+        exec xcodebuild "${args[@]}" -destination "platform=macOS,arch=$(uname -m)" -scheme SidePulseCoreTests -configuration Debug test
         ;;
     build) ;;
     *) echo "Usage: Scripts/build.sh [build|test]" >&2; exit 2 ;;
@@ -23,7 +23,8 @@ else
     echo "Local ad hoc build. Use a matching development team to use Control Center actions." >&2
 fi
 
-xcodebuild "${args[@]}" -scheme SidePulseTuner -configuration Release build
+xcodebuild "${args[@]}" -destination 'generic/platform=macOS' -scheme SidePulseTuner \
+    -configuration Release ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO build
 app="$out/Build/Products/Release/SidePulse Tuner.app"
 # A file provider can attach FinderInfo to a valid, signed build. Verify the same
 # clean copy that the installer creates, even when BUILD_ROOT is a synced folder.
@@ -31,4 +32,11 @@ check=$(mktemp -d)
 trap 'rm -rf -- "$check"' EXIT
 ditto --norsrc --noextattr "$app" "$check/SidePulse Tuner.app"
 codesign --verify --strict --deep "$check/SidePulse Tuner.app"
-echo "Built from source at $app"
+for executable in "MacOS/SidePulse Tuner" "PlugIns/PulseControls.appex/Contents/MacOS/PulseControls"; do
+    architectures=$(lipo -archs "$app/Contents/$executable")
+    if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+        echo "Missing architecture in $executable ($architectures)" >&2
+        exit 1
+    fi
+done
+echo "Built universal app from source at $app"

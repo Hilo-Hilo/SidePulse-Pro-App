@@ -30,7 +30,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AAA84DD05E8ADE46CF2A59F9"
-               BuildableName = "SidePulseTuner.app"
+               BuildableName = "SidePulse Tuner.app"
                BlueprintName = "SidePulseTuner"
                ReferencedContainer = "container:SidePulseTuner.xcodeproj">
             </BuildableReference>
@@ -47,7 +47,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AAA84DD05E8ADE46CF2A59F9"
-            BuildableName = "SidePulseTuner.app"
+            BuildableName = "SidePulse Tuner.app"
             BlueprintName = "SidePulseTuner"
             ReferencedContainer = "container:SidePulseTuner.xcodeproj">
          </BuildableReference>
@@ -83,7 +83,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AAA84DD05E8ADE46CF2A59F9"
-            BuildableName = "SidePulseTuner.app"
+            BuildableName = "SidePulse Tuner.app"
             BlueprintName = "SidePulseTuner"
             ReferencedContainer = "container:SidePulseTuner.xcodeproj">
          </BuildableReference>
@@ -100,7 +100,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AAA84DD05E8ADE46CF2A59F9"
-            BuildableName = "SidePulseTuner.app"
+            BuildableName = "SidePulse Tuner.app"
             BlueprintName = "SidePulseTuner"
             ReferencedContainer = "container:SidePulseTuner.xcodeproj">
          </BuildableReference>

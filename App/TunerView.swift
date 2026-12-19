@@ -104,20 +104,6 @@ struct TunerView: View {
             case .manage: PresetManager(model: model)
             }
         }
-        .alert(
-            "SidePulse Tuner",
-            isPresented: Binding(
-                get: { model.message != nil },
-                set: {
-                    if !$0 {
-                        model.message = nil
-                    }
-                })
-        ) {
-            Button("OK", role: .cancel) { model.message = nil }
-        } message: {
-            Text(model.message ?? "")
-        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) {
             _ in
             model.scheduleRefresh(delay: 1.3)
@@ -411,7 +397,7 @@ struct SignalList: View {
                     }
                     Divider()
                     Button("Save as Preset…") { model.sheet = .save }
-                        .disabled(data.recipes.values.contains(where: \.isExternal))
+                        .disabled(model.presetPatterns == nil)
                     if !model.presets.isEmpty {
                         Button("Manage Presets…") { model.sheet = .manage }
                     }

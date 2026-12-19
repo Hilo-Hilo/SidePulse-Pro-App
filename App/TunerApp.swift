@@ -16,10 +16,10 @@ struct TunerApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(replacing: .help) {
-                Button("Add Control Center Buttons") { PanelModel.shared.sheet = .controls }
+                Button("Add Control Center Buttons") { WindowCoordinator.present(.controls) }
             }
             CommandMenu("Lights") {
-                Button("Auto-Off…") { PanelModel.shared.sheet = .autoOff }.keyboardShortcut("t")
+                Button("Auto-Off…") { WindowCoordinator.present(.autoOff) }.keyboardShortcut("t")
                 Divider()
                 Button("Follow Agents") { PanelModel.shared.set(.base(.agent)) }.keyboardShortcut("1")
                 Button("Battery Level") { PanelModel.shared.set(.base(.battery)) }.keyboardShortcut("2")
@@ -65,6 +65,33 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 enum WindowCoordinator {
     static var openWindow: OpenWindowAction?
     static var openSettings: OpenSettingsAction?
+    private static var errorAlert: NSAlert?
+
+    static func present(_ sheet: TunerSheet) {
+        show()
+        if PanelModel.shared.sheet == nil { PanelModel.shared.sheet = sheet }
+    }
+
+    /// A menu command can fail while the editor is closed or a Settings sheet is open.
+    static func report(_ message: String) {
+        if let errorAlert {
+            errorAlert.informativeText = message
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "SidePulse Tuner"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        errorAlert = alert
+        NSApp.activate()
+        if var owner = NSApp.keyWindow ?? NSApp.mainWindow, owner.isVisible {
+            while let sheet = owner.attachedSheet { owner = sheet }
+            alert.beginSheetModal(for: owner) { _ in errorAlert = nil }
+        } else {
+            alert.runModal()
+            errorAlert = nil
+        }
+    }
 
     static func show() {
         NSApp.activate()
@@ -94,13 +121,11 @@ enum TunerActions {
             guard let signal = Signal(rawValue: choice.rawValue) else { throw TunerIntentError.unavailable }
             action = .show(signal, seconds: duration.seconds)
         }
-        let updated = try await Engine.shared.run(action)
-        await PanelModel.shared.accept(updated)
+        try await PanelModel.shared.perform(action)
     }
 
     static func brightness(_ percent: Int) async throws {
-        let updated = try await Engine.shared.run(.brightness(percent))
-        await PanelModel.shared.accept(updated)
+        try await PanelModel.shared.perform(.brightness(percent))
     }
 }
 
@@ -127,7 +152,6 @@ struct SavedPreset: Codable, Identifiable {
         sheet = .calibration
     }
 
-    @Published var message: String?
     @Published var duration: HoldTime =
         .init(rawValue: UserDefaults.standard.string(forKey: "holdTime") ?? "") ?? .five
     {
@@ -156,11 +180,17 @@ struct SavedPreset: Codable, Identifiable {
         }
     }
 
-    func savePreset(_ name: String) {
+    var presetPatterns: [Signal: Pattern]? {
+        guard dashboard.connected, Signal.allCases.allSatisfy({ dashboard.recipes[$0]?.isExternal == false })
+        else { return nil }
+        return dashboard.recipes.mapValues(\.pattern)
+    }
+
+    func savePreset(_ name: String, patterns: [Signal: Pattern]) {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         presets.removeAll { $0.name.caseInsensitiveCompare(title) == .orderedSame }
-        presets.append(SavedPreset(id: UUID(), name: title, patterns: dashboard.recipes.mapValues(\.pattern)))
+        presets.append(SavedPreset(id: UUID(), name: title, patterns: patterns))
     }
 
     func delete(_ preset: SavedPreset) {
@@ -176,13 +206,19 @@ struct SavedPreset: Codable, Identifiable {
     }
 
     func runGuide(_ guide: GuidedCalibration, _ operation: GuidedCalibration.Operation) async throws {
+        try await perform(.guide(guide, operation))
+    }
+
+    // Control Center and the editor share the same ordering for asynchronous results.
+    // An older refresh must not replace the result of a newer action.
+    func perform(_ action: Action) async throws {
         requestNumber += 1
         let number = requestNumber
-        let result = try await Engine.shared.run(.guide(guide, operation))
+        let result = try await Engine.shared.run(action)
         if number == requestNumber { accept(result) }
     }
 
-    func accept(_ result: Dashboard) {
+    private func accept(_ result: Dashboard) {
         if dashboard != result {
             dashboard = result
         }
@@ -218,7 +254,7 @@ struct SavedPreset: Codable, Identifiable {
                         accept(d)
                     }
                 } else {
-                    message = error.localizedDescription
+                    WindowCoordinator.report(error.localizedDescription)
                 }
             }
         }

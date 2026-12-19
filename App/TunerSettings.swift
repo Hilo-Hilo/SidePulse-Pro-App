@@ -63,7 +63,7 @@ struct TunerSettings: View {
                 setting(
                     "Control Center",
                     icon: "switch.2",
-                    value: controlCount.map { "\($0) added" } ?? "Edit controls",
+                    value: controlCount.map { "\($0) added" } ?? "Setup guide",
                     detail: .controls
                 )
             } header: {
@@ -72,7 +72,7 @@ struct TunerSettings: View {
                 Text(
                     showMenuBarItem
                         ? "Close the window to keep the menu available. Press ⌘Q to quit."
-                        : "You can still open Tuner from Control Center."
+                        : "Open SidePulse Tuner again from Applications."
                 )
                 .foregroundStyle(.secondary)
             }
@@ -88,7 +88,11 @@ struct TunerSettings: View {
         .onChange(of: showMenuBarItem) { _, visible in
             TunerStatusItem.shared.setVisible(visible)
         }
-        .task { controlCount = try? await ControlCenter.shared.currentControls().count }
+        .task {
+            if ControlsGuide.supportsActions {
+                controlCount = try? await ControlCenter.shared.currentControls().count
+            }
+        }
         .sheet(item: $detail) { panel in
             switch panel {
             case .priority: StatusPriority(model: model)

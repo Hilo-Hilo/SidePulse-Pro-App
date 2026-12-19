@@ -1,0 +1,25 @@
+SidePulse Tuner
+An independent macOS companion for SidePulse Pro
+
+This universal app requires macOS 26 or later and one eight-light
+SidePulse Pro. Install the official SidePulse software first.
+https://sidepulse.io/setup
+
+1. Quit earlier copies of SidePulse Tuner. Leave SidePulse running.
+2. Drag SidePulse Tuner to Applications. Eject this disk image.
+3. Open SidePulse Tuner from Applications. Follow the calibration
+   guide and compare the colors on your card before you save.
+
+This build uses an ad hoc signature. Apple has not notarized it.
+macOS may block the first launch. If you cannot verify the download,
+build the app from source. Keep your Mac's security settings enabled.
+https://support.apple.com/en-us/102445
+
+Use the sliders icon in the menu bar to reopen the app. Press Command
+and comma in Tuner to open Settings. For Control Center actions, build
+from source with an Apple development team on macOS 27 or later.
+
+Source, build instructions and issue reports
+https://github.com/Hilo-Hilo/SidePulse-Pro-App
+
+The MIT license is in the app's Contents/Resources folder.

@@ -68,19 +68,24 @@ struct PatternEditor: View {
                 Text("Color").font(.headline)
                 Button("Calibrate…") { model.calibrate(pattern.rgb) }.buttonStyle(.link).font(.callout)
                 Spacer()
-                TextField("#RRGGBB", text: $text).textFieldStyle(.roundedBorder).font(
+                TextField(
+                    "#RRGGBB",
+                    text: Binding(
+                        get: { text },
+                        set: { value in
+                            text = value
+                            guard let rgb = Pattern.parseHex(value) else { return }
+                            pattern.rgb = rgb
+                            if pattern.effect == .off { pattern.effect = .solid }
+                        }
+                    )
+                ).textFieldStyle(.roundedBorder).font(
                     .system(
                         .body,
                         design: .monospaced
                     )
                 )
                 .frame(width: 87).accessibilityLabel("Hex color")
-                .onChange(of: text) {
-                    _, value in
-                    if let rgb = Pattern.parseHex(value) {
-                        pattern.rgb = rgb
-                    }
-                }
                 ColorPicker(
                     "Custom color",
                     selection: Binding(

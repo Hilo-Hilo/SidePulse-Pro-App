@@ -5,6 +5,7 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 *.xcresult/
+*.xcarchive/
 *.app/
 *.appex/
 *.dSYM/

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Render programs in the installed interpreter. The tests use temporary settings and no physical writes.
 set -euo pipefail
+unset PYTHONOPTIMIZE
 cd "$(dirname "$0")/.."
 out="${BUILD_ROOT:-$HOME/Library/Developer/Xcode/DerivedData/SidePulseTuner-local}"
 python="${SIDEPULSE_PYTHON:-$HOME/.local/share/sidepulse/venv/bin/python}"

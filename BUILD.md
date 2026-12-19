@@ -4,15 +4,15 @@ The project includes a native SwiftUI and AppKit app, a WidgetKit extension and 
 
 ## Before you start
 
-- Use an Apple silicon Mac with macOS 27 or later. The build scripts target arm64.
+- Use a Mac that can run Xcode 27. The release targets macOS 26 and later. A single app contains both arm64 and x86_64 code. The test scheme runs on the host architecture.
 - Install Xcode 27 with the macOS 27 SDK. Open Xcode once to complete installation. This project was tested with Xcode 27.3.
 - To use the lights, set up the [official SidePulse software](https://sidepulse.io/setup) and connect one [SidePulse Pro](https://sidepulse.io/pro). You can compile and run the Swift tests without the card.
-- To use Control Center actions, use an Apple Development signing identity on this Mac. The editor and menu bar can also run with local ad hoc signing.
+- For Control Center actions, use macOS 27 or later and an Apple Development signing identity on this Mac. The editor and menu bar can also run with local ad hoc signing.
 
 ## 1. Get the source and test it
 
 ```sh
-git clone https://github.com/Hilo-Hilo/SidePulse-Pro-App.git
+git clone --branch v1.0 https://github.com/Hilo-Hilo/SidePulse-Pro-App.git
 cd SidePulse-Pro-App
 xcodebuild -version
 xcrun --sdk macosx --show-sdk-version
@@ -55,7 +55,7 @@ Save your edits and quit an earlier Tuner with **⌘Q**. Leave the official Side
 Scripts/install.sh
 ```
 
-The installer checks the app and extension, compares their signing teams, and verifies the staged copy before it replaces an existing installation. It keeps the previous build in `Previous` under the build directory. It registers the extension and opens `/Applications/SidePulse Tuner.app`. Use the main Applications folder for menu bar visibility.
+The installer checks the app and extension, compares their signing teams, and verifies the staged copy before it replaces an existing installation. It keeps the previous build in `Previous` under the build directory. It registers the extension for team-signed builds on macOS 27 or later and opens `/Applications/SidePulse Tuner.app`. Use the main Applications folder for menu bar visibility.
 
 The default build directory is `~/Library/Developer/Xcode/DerivedData/SidePulseTuner-local`. To choose another, export `BUILD_ROOT` as an absolute path before the build and use the same value for the installer.
 
@@ -64,7 +64,7 @@ The default build directory is `~/Library/Developer/Xcode/DerivedData/SidePulseT
 ## 4. Check the installed app
 
 - Close the window. Select the sliders icon in the menu bar and choose **Settings**.
-- For a team-signed build, go to **Control Center → Edit Controls**. Add **Open SidePulse Tuner** and click it. The editor should come forward.
+- For a team-signed build on macOS 27 or later, go to **Control Center → Edit Controls**. Add **Open SidePulse Tuner** and click it. The editor should come forward.
 - If another app with the same name or a different signing team is present, the installer stops. Save a copy of that app before switching builds.
 
 ## Optional firmware checks
@@ -76,3 +76,26 @@ Scripts/validate.sh
 These additional tests use the installed SidePulse Python environment and its WebAssembly LED interpreter. The default interpreter is `~/.local/share/sidepulse/venv/bin/python`. Set `SIDEPULSE_PYTHON` to a different interpreter from your SidePulse installation if needed. No physical card commands are sent.
 
 If the interpreter or a compatible SidePulse module is missing, the Swift tests still run independently. The integration checks use local SidePulse implementation details that may change between versions.
+
+## Package a local disk image
+
+Use a clean checkout of the release tag. Run these commands from the project root. They build an ad hoc version with the public bundle identifier. The packaging script rejects development signatures, personal provisioning profiles and missing processor architectures.
+
+```sh
+unset SIGN_IDENTITY SIGN_TEAM TUNER_BUNDLE_ID
+export BUILD_ROOT="$(mktemp -d)"
+Scripts/build.sh test
+Scripts/build.sh build
+Scripts/package.sh
+ls "$BUILD_ROOT/Distribution"
+```
+
+The script verifies the app, the extension and the embedded MIT license. It mounts the finished image read-only, checks the contents, ejects it and writes a SHA-256 file. It does not install the app, notarize it or upload anything.
+
+To check a download, save the DMG and its matching `.sha256` file in one folder. In that folder, run the following command.
+
+```sh
+shasum -a 256 -c SidePulse-Tuner-1.0-universal.dmg.sha256
+```
+
+A matching checksum confirms that your file matches the release. It does not verify the developer’s identity. See [Apple’s guide to opening apps](https://support.apple.com/en-us/102445).

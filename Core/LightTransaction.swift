@@ -1,5 +1,14 @@
 import Foundation
 
+extension Recipe {
+    /// After a reset in SidePulse, a saved color match can outlive the program that used it.
+    func displayed(using matches: ColorMatches) -> Pattern {
+        guard !isExternal, matches[pattern.rgb] != nil else { return pattern }
+        let corrected = pattern.adjusted(matches)
+        return source == corrected.program ? corrected : pattern
+    }
+}
+
 /// Prepare one command from one snapshot. No device or file writes happen until commit.
 struct LightTransaction {
     private let card: Card
@@ -152,7 +161,7 @@ struct LightTransaction {
         next = ManualLight(
             device: card.deviceId,
             signal: signal,
-            recipe: preview ? recipe.pattern : recipe.pattern.adjusted(prefs.matches),
+            recipe: preview ? recipe.pattern : recipe.displayed(using: prefs.matches),
             source: recipe.source,
             deadline: now.addingTimeInterval(Double(seconds)),
             preview: preview
